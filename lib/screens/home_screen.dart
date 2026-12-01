@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
-import '../data/database_helper.dart';
+import '../data/dummy_jadwal.dart';
 import '../data/jeda_settings.dart';
 import 'alarm_list_screen.dart';
 import 'jadwal_list_screen.dart';
@@ -31,6 +31,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _autoJedaTimer;
   Timer? _jadwalCheckTimer;
   final Set<String> _triggeredJadwalHariIni = {};
+
+  // Pesan AI: dipisah dari statistik supaya tidak dipanggil tiap 10 detik
+  DateTime? _lastAiFetch;
+  bool _aiLoading = false;
+  static const Duration _aiRefreshInterval = Duration(minutes: 5);
 
   @override
   void initState() {
@@ -67,11 +72,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _startJadwalChecker() {
     _jadwalCheckTimer?.cancel();
-    _jadwalCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
+    _jadwalCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (!mounted) return;
       final now = TimeOfDay.now();
-      final list = await DatabaseHelper.instance.getJadwals();
-      for (final jadwal in list) {
+      for (final jadwal in dummyJadwal) {
         if (!jadwal.isActive) continue;
         if (_triggeredJadwalHariIni.contains(jadwal.id)) continue;
 
@@ -137,16 +141,31 @@ class _HomeScreenState extends State<HomeScreen> {
           : 'Nonaktif';
     });
 
-    final aiMessage = await AIService.generatePesan(
-      screenTimeSeconds: _screenTimeSeconds,
-      jedaHariIni: _jedaHariIni,
-      targetDailyMinutes: _targetDailyMinutes,
-    );
+    _refreshMotivation();
+  }
 
-    if (mounted) {
-      setState(() {
-        _activeMotivation = aiMessage;
-      });
+  Future<void> _refreshMotivation({bool force = false}) async {
+    if (_aiLoading) return;
+    final now = DateTime.now();
+    if (!force &&
+        _lastAiFetch != null &&
+        now.difference(_lastAiFetch!) < _aiRefreshInterval) {
+      return;
+    }
+
+    _aiLoading = true;
+    _lastAiFetch = now;
+    try {
+      final msg = await AIService.generatePesan(
+        screenTimeSeconds: _screenTimeSeconds,
+        jedaHariIni: _jedaHariIni,
+        targetDailyMinutes: _targetDailyMinutes,
+      );
+      if (mounted) setState(() => _activeMotivation = msg);
+    } catch (_) {
+  
+    } finally {
+      _aiLoading = false;
     }
   }
 
@@ -338,7 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           setState(() {
                             _activeMotivation = "Mengganti pesan...";
                           });
-                          _loadStats();
+                          _refreshMotivation(force: true);
                         },
                       ),
                     ],
