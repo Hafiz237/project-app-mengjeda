@@ -363,7 +363,6 @@ class _StatistikPenuhScreenState extends State<StatistikPenuhScreen>
     );
   }
 
-  // ---------- bagian layar ----------
   List<Widget> _buildUsageSections(UsageSummary s) {
     final days = s.days;
     final withData = days.where((d) => d.seconds > 0).toList();

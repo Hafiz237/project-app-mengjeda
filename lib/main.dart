@@ -29,6 +29,17 @@ Future<void> main() async {
   } catch (e) {
     debugPrint('MengJeda: Init notifikasi gag al: $e');
   }
+  NotificationService.instance.onJadwalOpened = (label) {
+    navigatorKey.currentState?.push(
+      PageRouteBuilder(
+        opaque: false,
+        barrierDismissible: false,
+        pageBuilder: (_, _, _) => JedaPopupScreen(durasi: JedaSettings.durasi),
+      ),
+    );
+  };
+  NotificationService.instance.syncJadwal();
+
   AppLimitService.instance.onJedaRequested = (pkg, label) {
     navigatorKey.currentState?.push(
       PageRouteBuilder(
@@ -43,6 +54,12 @@ Future<void> main() async {
     AppLimitService.instance.init();
   } catch (e) {
     debugPrint('MengJeda: AppLimitService gagal: $e');
+  }
+
+  final launchLabel = await NotificationService.instance.launchedFromJadwal();
+  if (launchLabel != null) {
+    Future.delayed(const Duration(seconds: 2),
+        () => NotificationService.instance.onJadwalOpened?.call(launchLabel));
   }
 
   debugPrint('MengJeda: runApp');

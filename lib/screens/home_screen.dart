@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
-import '../data/dummy_jadwal.dart';
+import '../data/database_helper.dart';
 import '../data/jeda_settings.dart';
 import 'alarm_list_screen.dart';
 import 'jadwal_list_screen.dart';
@@ -67,10 +67,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _startJadwalChecker() {
     _jadwalCheckTimer?.cancel();
-    _jadwalCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+    _jadwalCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) async {
       if (!mounted) return;
       final now = TimeOfDay.now();
-      for (final jadwal in dummyJadwal) {
+      final list = await DatabaseHelper.instance.getJadwals();
+      for (final jadwal in list) {
         if (!jadwal.isActive) continue;
         if (_triggeredJadwalHariIni.contains(jadwal.id)) continue;
 

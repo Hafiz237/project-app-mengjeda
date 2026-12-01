@@ -66,7 +66,6 @@ class AIService {
         } else {
           debugPrint("=== API KEY KE-${i + 1} GAGAL (Status: ${response.statusCode}) ===");
           debugPrint(response.body);
-          // Kalau error karena kuota habis (429), lanjut loop ke key berikutnya
           if (response.statusCode == 429) {
             continue; 
           }

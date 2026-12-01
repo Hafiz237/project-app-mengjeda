@@ -54,7 +54,7 @@ class _PengaturanJedaScreenState extends State<PengaturanJedaScreen> {
     JedaSettings.durasi = _durasi;
     JedaSettings.otomatisAktif = _otomatisAktif;
     JedaSettings.ukuranPopupPersen = _ukuran;
-    JedaSettings.save(); // simpan permanen
+    JedaSettings.save();
 
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()

@@ -6,6 +6,7 @@ import '../theme/app_colors.dart';
 import '../widgets/app_bottom_nav.dart';
 import 'jadwal_form_screen.dart';
 import '../data/database_helper.dart';
+import '../services/notification_service.dart';
 
 class JadwalListScreen extends StatefulWidget {
   const JadwalListScreen({super.key});
@@ -74,6 +75,8 @@ class _JadwalListScreenState extends State<JadwalListScreen> {
       jadwal.isActive = value;
     });
     await DatabaseHelper.instance.updateJadwal(jadwal);
+    await NotificationService.instance
+        .scheduleJadwal(jadwal.id, jadwal.label, jadwal.time, jadwal.isActive);
   }
 
   Future<void> _addJadwal() async {
@@ -83,6 +86,8 @@ class _JadwalListScreenState extends State<JadwalListScreen> {
     );
     if (result != null && mounted) {
       await DatabaseHelper.instance.insertJadwal(result);
+      await NotificationService.instance.scheduleJadwal(
+          result.id, result.label, result.time, result.isActive);
       _loadJadwals();
     }
   }
@@ -95,6 +100,8 @@ class _JadwalListScreenState extends State<JadwalListScreen> {
     );
     if (result != null && mounted) {
       await DatabaseHelper.instance.updateJadwal(result);
+      await NotificationService.instance.scheduleJadwal(
+          result.id, result.label, result.time, result.isActive);
       _loadJadwals();
     }
   }
@@ -125,6 +132,7 @@ class _JadwalListScreenState extends State<JadwalListScreen> {
 
   void _deleteJadwal(String id) async {
     await DatabaseHelper.instance.deleteJadwal(id);
+    await NotificationService.instance.cancelJadwal(id);
     _loadJadwals();
   }
 
