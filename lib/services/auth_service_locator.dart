@@ -1,6 +1,6 @@
 import 'auth_service.dart';
-import 'local_auth_service.dart';
+import 'firebase_auth_service.dart';
 
 class AuthServiceLocator {
-  static AuthService instance = LocalAuthService();
+  static AuthService instance = FirebaseAuthService();
 }

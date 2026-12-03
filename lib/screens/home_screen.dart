@@ -32,7 +32,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Timer? _jadwalCheckTimer;
   final Set<String> _triggeredJadwalHariIni = {};
 
-  // Pesan AI: dipisah dari statistik supaya tidak dipanggil tiap 10 detik
   DateTime? _lastAiFetch;
   bool _aiLoading = false;
   static const Duration _aiRefreshInterval = Duration(minutes: 5);
@@ -42,7 +41,8 @@ class _HomeScreenState extends State<HomeScreen> {
     super.initState();
     _startAutoJeda();
     _loadStats();
-    _statsTimer = Timer.periodic(const Duration(seconds: 10), (_) => _loadStats());
+    _statsTimer =
+        Timer.periodic(const Duration(seconds: 10), (_) => _loadStats());
     _startJadwalChecker();
     AppLimitService.instance.syncJedaSettings();
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -120,14 +120,14 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted) setState(() => _jedaBerikutnya = 'Izin belum aktif');
       return;
     }
-    
+
     final summary = await svc.usageSummary(1);
     final log = await svc.jedaLog();
     final auto = await svc.autoProgress();
     if (!mounted) return;
-    
+
     final now = DateTime.now();
-    
+
     setState(() {
       _screenTimeSeconds = summary.todaySeconds;
       _jedaHariIni = log
@@ -163,7 +163,6 @@ class _HomeScreenState extends State<HomeScreen> {
       );
       if (mounted) setState(() => _activeMotivation = msg);
     } catch (_) {
-  
     } finally {
       _aiLoading = false;
     }
@@ -245,6 +244,93 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _buildPesanJedaCard() {
+    final earBorder = AppColors.skyBlue.withValues(alpha: 0.3);
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned(
+          top: 0,
+          left: 20,
+          child: _CatEar(borderColor: earBorder, isLeft: true),
+        ),
+        Positioned(
+          top: 0,
+          right: 20,
+          child: _CatEar(borderColor: earBorder, isLeft: false),
+        ),
+        Container(
+          margin: const EdgeInsets.only(top: 22),
+          padding: const EdgeInsets.fromLTRB(20, 18, 12, 18),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: earBorder, width: 2),
+            boxShadow: [
+              BoxShadow(
+                color: AppColors.skyBlue.withValues(alpha: 0.10),
+                blurRadius: 14,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.skyBlue.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.auto_awesome,
+                    color: AppColors.skyBlue, size: 22),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Pesan Jeda Hari Ini',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.skyBlue,
+                        letterSpacing: 0.3,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _activeMotivation,
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: AppColors.primaryBlue.withValues(alpha: 0.9),
+                        height: 1.45,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+                color: AppColors.skyBlue,
+                visualDensity: VisualDensity.compact,
+                onPressed: () {
+                  setState(() {
+                    _activeMotivation = "Mengganti pesan...";
+                  });
+                  _refreshMotivation(force: true);
+                },
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final screenTimeHours = (_screenTimeSeconds / 3600).toStringAsFixed(1);
@@ -295,91 +381,18 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(16.0),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  margin: const EdgeInsets.only(top: 12),
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                        color: AppColors.skyBlue.withValues(alpha: 0.3),
-                        width: 2),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.skyBlue.withValues(alpha: 0.1),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.auto_awesome,
-                          color: AppColors.skyBlue, size: 28),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            const Text(
-                              'Pesan Jeda Hari Ini',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                                color: AppColors.skyBlue,
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              _activeMotivation,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: AppColors.primaryBlue
-                                    .withValues(alpha: 0.9),
-                                height: 1.4,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.refresh, size: 20),
-                        color: AppColors.skyBlue,
-                        onPressed: () {
-                          setState(() {
-                            _activeMotivation = "Mengganti pesan...";
-                          });
-                          _refreshMotivation(force: true);
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                Positioned(
-                  top: 0,
-                  left: 20,
-                  child: Row(
-                    children: [
-                      _buildEar(AppColors.skyBlue),
-                      const SizedBox(width: 4),
-                      _buildEar(AppColors.skyBlue),
-                    ],
-                  ),
-                ),
-              ],
-            ),
+            _buildPesanJedaCard(),
             const SizedBox(height: 24),
-            const Text(
-              'Statistik Penggunaan Hari Ini',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+            const Padding(
+              padding: EdgeInsets.only(left: 4),
+              child: Text(
+                'Statistik Penggunaan Hari Ini',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
             ),
             const SizedBox(height: 12),
             Container(
@@ -419,22 +432,43 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                         ],
                       ),
-                      CircularProgressIndicator(
-                        value: progress,
-                        strokeWidth: 10,
-                        backgroundColor: Colors.grey.shade100,
-                        valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppColors.tealMint),
-                        strokeCap: StrokeCap.round,
+                      SizedBox(
+                        width: 72,
+                        height: 72,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            SizedBox(
+                              width: 72,
+                              height: 72,
+                              child: CircularProgressIndicator(
+                                value: progress,
+                                strokeWidth: 9,
+                                backgroundColor: Colors.grey.shade100,
+                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                    AppColors.tealMint),
+                                strokeCap: StrokeCap.round,
+                              ),
+                            ),
+                            Text(
+                              '${(progress * 100).round()}%',
+                              style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primaryBlue,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
                   const Divider(height: 32),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
                       _buildMetricItem(Icons.timer_outlined, 'Sesi Jeda',
                           '$_jedaHariIni Kali'),
+                      const SizedBox(width: 8),
                       _buildMetricItem(Icons.hourglass_top, 'Jeda Berikutnya',
                           _jedaBerikutnya),
                     ],
@@ -497,14 +531,41 @@ class _HomeScreenState extends State<HomeScreen> {
                             ),
                           ),
                           const SizedBox(height: 4),
-                          Text(
-                            JedaSettings.otomatisAktif
-                                ? 'AKTIF — tiap ${JedaSettings.formatDuration(JedaSettings.interval)}, pop-up ${JedaSettings.formatDuration(JedaSettings.durasi)}'
-                                : 'NONAKTIF — tap untuk atur',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              fontSize: 11,
-                            ),
+                          Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withValues(alpha: 0.22),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  JedaSettings.otomatisAktif
+                                      ? 'AKTIF'
+                                      : 'NONAKTIF',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w800,
+                                    letterSpacing: 0.5,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  JedaSettings.otomatisAktif
+                                      ? 'tiap ${JedaSettings.formatDuration(JedaSettings.interval)}, pop-up ${JedaSettings.formatDuration(JedaSettings.durasi)}'
+                                      : 'tap untuk atur',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                    fontSize: 11,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),
@@ -539,51 +600,114 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildEar(Color color) {
-    return Container(
-      width: 20,
-      height: 20,
-      decoration: BoxDecoration(
-        color: Colors.white,
-        border: Border.all(color: color, width: 2),
-        borderRadius: const BorderRadius.only(
-          topLeft: Radius.circular(15),
-          topRight: Radius.circular(15),
-          bottomLeft: Radius.circular(2),
-          bottomRight: Radius.circular(2),
         ),
       ),
     );
   }
 
   Widget _buildMetricItem(IconData icon, String title, String value) {
-    return Row(
-      children: [
-        Icon(icon, size: 20, color: Colors.grey.shade600),
-        const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: AppColors.bgColor,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Row(
           children: [
-            Text(title,
-                style: TextStyle(fontSize: 11, color: Colors.grey.shade500)),
-            Text(
-              value,
-              style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  color: AppColors.primaryBlue),
+            Icon(icon, size: 18, color: AppColors.tealMint),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 10.5, color: Colors.grey.shade500)),
+                  const SizedBox(height: 2),
+                  Text(
+                    value,
+                    style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 13,
+                        color: AppColors.primaryBlue),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
-      ],
+      ),
+    );
+  }
+}
+
+class _CatEar extends StatelessWidget {
+  final Color borderColor;
+  final bool isLeft;
+  const _CatEar({required this.borderColor, required this.isLeft});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: const Size(34, 26),
+      painter: _CatEarPainter(
+        borderColor: borderColor,
+        fillColor: Colors.white,
+        isLeft: isLeft,
+      ),
+    );
+  }
+}
+
+class _CatEarPainter extends CustomPainter {
+  final Color borderColor;
+  final Color fillColor;
+  final bool isLeft;
+
+  _CatEarPainter({
+    required this.borderColor,
+    required this.fillColor,
+    required this.isLeft,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = size.width;
+    final h = size.height;
+
+    final path = Path();
+    if (isLeft) {
+      path.moveTo(0, h);
+      path.lineTo(2, h * 0.45);
+      path.quadraticBezierTo(w * 0.10, h * 0.05, w * 0.35, 0);
+      path.lineTo(w * 0.65, h * 0.18);
+      path.quadraticBezierTo(w * 0.85, h * 0.30, w, h);
+      path.close();
+    } else {
+      path.moveTo(w, h);
+      path.lineTo(w - 2, h * 0.45);
+      path.quadraticBezierTo(w * 0.90, h * 0.05, w * 0.65, 0);
+      path.lineTo(w * 0.35, h * 0.18);
+      path.quadraticBezierTo(w * 0.15, h * 0.30, 0, h);
+      path.close();
+    }
+
+    canvas.drawPath(path, Paint()..color = fillColor);
+
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = borderColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..strokeJoin = StrokeJoin.round,
     );
   }
 
+  @override
+  bool shouldRepaint(covariant _CatEarPainter old) =>
+      old.borderColor != borderColor || old.isLeft != isLeft;
 }
