@@ -9,6 +9,9 @@ import androidx.core.content.ContextCompat
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        try { JadwalAlarm.rescheduleAll(ctx) } catch (e: Exception) {
+            Log.e(MonitorService.TAG, "gagal memasang ulang jadwal: $e")
+        }
         val prefs = ctx.getSharedPreferences(MonitorService.PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean("monitor_on", false)) return
         try {

@@ -70,7 +70,7 @@ class AIService {
                 ),
                 headers: {
                   'Content-Type': 'application/json',
-                  'x-goog-api-key': apiKeys[i], // key di header, bukan di URL
+                  'x-goog-api-key': apiKeys[i],
                 },
                 body: jsonEncode({
                   "contents": [

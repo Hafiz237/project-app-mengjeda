@@ -4,6 +4,7 @@ import '../data/jeda_settings.dart';
 import '../models/app_limit_model.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../data/dummy_media.dart';
+import '../data/dummy_audio.dart';
 import '../models/statistik_model.dart';
 
 class AppLimitService {
@@ -98,6 +99,23 @@ class AppLimitService {
     }
   }
 
+  Future<void> saveJedaAudio({required String kind, required String path}) =>
+      _ch.invokeMethod('saveJedaAudio', {'kind': kind, 'path': path});
+
+  Future<void> syncJedaAudio() async {
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString('activeAudioId') ?? activeAudioId;
+    if (dummyAudio.isEmpty) return;
+    final a = dummyAudio.firstWhere((x) => x.id == id, orElse: () => dummyAudio.first);
+    if (a.isUploaded) {
+      await saveJedaAudio(kind: 'file', path: a.filePath!);
+    } else if (a.isAsset) {
+      await saveJedaAudio(kind: 'asset', path: a.assetPath!);
+    } else {
+      await saveJedaAudio(kind: '', path: '');
+    }
+  }
+
   Future<void> syncJedaSettings() async {
     await saveJedaDuration(JedaSettings.durasi.inSeconds);
     await saveAutoJeda(
@@ -106,12 +124,26 @@ class AppLimitService {
     );
     await saveOverlayPercent(JedaSettings.ukuranPopupPersen);
     await syncJedaMedia();
+    await syncJedaAudio();
     if (JedaSettings.otomatisAktif &&
         await hasUsagePermission() &&
         !await isMonitorOn()) {
       await startMonitor();
     }
   }
+
+  Future<void> scheduleJadwalNative(
+          String id, String label, int hour, int minute, int notifId) =>
+      _ch.invokeMethod('scheduleJadwal', {
+        'id': id,
+        'label': label,
+        'hour': hour,
+        'minute': minute,
+        'notifId': notifId,
+      });
+
+  Future<void> cancelJadwalNative(String id) =>
+      _ch.invokeMethod('cancelJadwal', id);
 
   Future<UsageSummary> usageSummary(int days) async {
     final raw = await _ch.invokeMethod<String>('getUsageSummary', days) ??

@@ -100,6 +100,7 @@ class _MediaKustomScreenState extends State<MediaKustomScreen>
     });
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString('activeAudioId', audio.id);
+    await AppLimitService.instance.syncJedaAudio();
     _showMessage('"${audio.nama}" dipakai untuk pop-up jeda');
   }
 

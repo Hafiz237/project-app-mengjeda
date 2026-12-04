@@ -87,6 +87,14 @@ class MainActivity : FlutterActivity() {
                         .apply()
                     result.success(null)
                 }
+                "saveJedaAudio" -> {
+                    val a = call.arguments as Map<*, *>
+                    prefs.edit()
+                        .putString(MonitorService.KEY_AUDIO_KIND, a["kind"] as String)
+                        .putString(MonitorService.KEY_AUDIO_PATH, a["path"] as String)
+                        .apply()
+                    result.success(null)
+                }
                 "getUsageSummary" -> {
                     if (!UsageHelper.hasPermission(this)) {
                         result.success("{\"days\":[],\"apps\":{}}")
@@ -114,6 +122,16 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
+                "scheduleJadwal" -> {
+                    val a = call.arguments as Map<*, *>
+                    JadwalAlarm.schedule(this, a["id"] as String, a["label"] as String,
+                        a["hour"] as Int, a["minute"] as Int, a["notifId"] as Int)
+                    result.success(null)
+                }
+                "cancelJadwal" -> {
+                    JadwalAlarm.cancel(this, call.arguments as String)
+                    result.success(null)
+                }
                 "isMonitorOn" -> result.success(prefs.getBoolean("monitor_on", false))
                 "consumePending" -> { result.success(pending); pending = null }
                 else -> result.notImplemented()

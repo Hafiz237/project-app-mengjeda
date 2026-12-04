@@ -7,11 +7,14 @@ import android.content.pm.ServiceInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
+import android.media.AudioAttributes
+import android.media.MediaPlayer
 import android.os.Build
 import android.os.CountDownTimer
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -41,6 +44,8 @@ class MonitorService : Service() {
     private var activeMs = 0L
     private var logTs = 0L
     private var autoDue = false
+    private var tempMode = false
+    private var player: MediaPlayer? = null
 
     private val tick = object : Runnable {
         override fun run() {
@@ -74,14 +79,44 @@ class MonitorService : Service() {
         } else {
             startForeground(1, n)
         }
+        if (intent?.action == ACTION_JADWAL) {
+            val monitorOn = handleJadwal(intent)
+            if (!monitorOn) return START_NOT_STICKY
+        } else {
+            tempMode = false
+        }
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
     }
 
+    /** Return true kalau pemantau memang sedang diaktifkan user. */
+    private fun handleJadwal(intent: Intent): Boolean {
+        val label = intent.getStringExtra(EXTRA_LABEL) ?: ""
+        val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, 0)
+        val monitorOn = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("monitor_on", false)
+
+        val pm = getSystemService(PowerManager::class.java)
+        val km = getSystemService(KeyguardManager::class.java)
+        val unlocked = pm.isInteractive && !km.isKeyguardLocked
+        val canOverlay = Settings.canDrawOverlays(this)
+        Log.d(TAG, "jadwal '$label': unlocked=$unlocked overlay=$canOverlay")
+
+        if (unlocked && canOverlay) {
+            tempMode = !monitorOn
+            showOverlay(label, "", null, "jadwal", "jadwal")
+            if (notifId != 0) handler.postDelayed({
+                getSystemService(NotificationManager::class.java).cancel(notifId)
+            }, 2500)
+        } else if (!monitorOn) {
+            stopSelf()
+        }
+        return monitorOn
+    }
+
     override fun onDestroy() {
         handler.removeCallbacks(tick)
-        removeOverlay()
+        removeOverlay(false)
         super.onDestroy()
     }
 
@@ -199,13 +234,13 @@ class MonitorService : Service() {
         overlayView?.let {
             if (it.isAttachedToWindow) { Log.d(TAG, "overlay masih tampil, dilewati"); return }
             Log.d(TAG, "overlay lama sudah hilang, dibuat ulang")
-            removeOverlay()
+            removeOverlay(false)
         }
         val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val seconds = prefs.getInt(KEY_JEDA_SECONDS, 20)
         val pct = prefs.getInt(KEY_OVERLAY_PCT, 50).coerceIn(20, 100)
-        val full = pct >= 100
+        val full = pct >= 100 || src == "jadwal"
         val compact = pct <= 30
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
@@ -318,17 +353,67 @@ class MonitorService : Service() {
         }
         Log.d(TAG, "overlay tampil ($pct%), media=${drawable != null}")
         overlayView = root
+        startSound()
         logTs = System.currentTimeMillis()
         JedaLog.add(this, logTs, src, pkg, seconds)
         startCountdown("Jeda belum selesai, tidak dapat dilewati")
     }
 
-    private fun removeOverlay() {
+    private fun removeOverlay(stopIfTemp: Boolean = true) {
         overlayTimer?.cancel(); overlayTimer = null
+        stopSound()
         overlayView?.let {
             try { (getSystemService(Context.WINDOW_SERVICE) as WindowManager).removeView(it) } catch (_: Exception) {}
         }
         overlayView = null
+        if (stopIfTemp && tempMode) { tempMode = false; stopSelf() }
+    }
+
+    /** Suara pop-up jeda, diputar berulang selama overlay tampil (sama seperti JedaPopupScreen di Flutter). */
+    private fun startSound() {
+        stopSound()
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val kind = prefs.getString(KEY_AUDIO_KIND, null)
+        val path = prefs.getString(KEY_AUDIO_PATH, null)
+        if (kind.isNullOrEmpty() || path.isNullOrEmpty()) {
+            Log.d(TAG, "suara jeda: belum ada audio terpilih")
+            return
+        }
+        try {
+            val file = if (kind == "asset") {
+                val f = File(cacheDir, "jeda_" + path.substringAfterLast('/'))
+                if (!f.exists()) assets.open("flutter_assets/$path").use { i ->
+                    f.outputStream().use { o -> i.copyTo(o) }
+                }
+                f
+            } else File(path)
+            val mp = MediaPlayer()
+            mp.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .build()
+            )
+            mp.setDataSource(file.absolutePath)
+            mp.isLooping = true
+            mp.setOnPreparedListener { it.start() }
+            mp.setOnErrorListener { _, what, extra ->
+                Log.e(TAG, "suara jeda error: $what/$extra"); true
+            }
+            mp.prepareAsync()
+            player = mp
+            Log.d(TAG, "suara jeda diputar: $kind $path")
+        } catch (e: Exception) {
+            Log.e(TAG, "suara jeda gagal: $e")
+        }
+    }
+
+    private fun stopSound() {
+        player?.let {
+            try { it.stop() } catch (_: Exception) {}
+            it.release()
+        }
+        player = null
     }
 
     private fun loadMedia(): Drawable? {
@@ -378,9 +463,13 @@ class MonitorService : Service() {
         const val KEY_DAILY_LIMIT = "daily_limit_s"
         const val KEY_OVERLAY_PCT = "overlay_pct"
         const val KEY_MEDIA_KIND = "media_kind"
+        const val KEY_AUDIO_KIND = "audio_kind"
+        const val KEY_AUDIO_PATH = "audio_path"
         const val KEY_MEDIA_PATH = "media_path"
         const val MAX_RESETS = 3
         const val CHECK_INTERVAL_MS = 5_000L
+        const val ACTION_JADWAL = "com.example.project_pemmob.ACTION_JADWAL"
+        const val EXTRA_NOTIF_ID = "notif_id"
         const val COOLDOWN_MS = 5 * 60_000L
 
         @Volatile var activeSnapshot = 0L

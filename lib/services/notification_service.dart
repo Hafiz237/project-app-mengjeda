@@ -4,6 +4,7 @@ import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import '../data/database_helper.dart';
 import '../models/alarm_model.dart';
+import 'app_limit_service.dart';
 
 class NotificationService {
   NotificationService._();
@@ -150,7 +151,12 @@ class NotificationService {
   Future<void> scheduleJadwal(
       String id, String label, TimeOfDay time, bool isActive) async {
     await _plugin.cancel(id: _jadwalId(id));
+    await AppLimitService.instance.cancelJadwalNative(id);
     if (!isActive) return;
+    // Alarm native: memunculkan overlay penuh saat layar menyala & tidak terkunci
+    await AppLimitService.instance.scheduleJadwalNative(
+        id, label, time.hour, time.minute, _jadwalId(id));
+    // Notifikasi: dipakai saat layar mati / terkunci (full-screen intent)
     await _zoned(
       id: _jadwalId(id),
       title: 'Waktunya: $label',
@@ -162,7 +168,11 @@ class NotificationService {
     );
   }
 
-  Future<void> cancelJadwal(String id) => _plugin.cancel(id: _jadwalId(id));
+  Future<void> cancelJadwal(String id) async {
+    await _plugin.cancel(id: _jadwalId(id));
+    await AppLimitService.instance.cancelJadwalNative(id);
+  }
+
   Future<void> syncJadwal() async {
     final list = await DatabaseHelper.instance.getJadwals();
     for (final j in list) {
