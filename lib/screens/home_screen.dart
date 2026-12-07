@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
-import '../data/dummy_jadwal.dart';
 import '../data/jeda_settings.dart';
 import 'alarm_list_screen.dart';
-import 'jadwal_list_screen.dart';
+import 'jeda_notifikasi_screen.dart';
 import 'media_kustom_screen.dart';
 import 'statistik_penuh_screen.dart';
 import 'jeda_popup_screen.dart';
@@ -29,8 +28,6 @@ class _HomeScreenState extends State<HomeScreen> {
   final int _targetDailyMinutes = 180;
   Timer? _statsTimer;
   Timer? _autoJedaTimer;
-  Timer? _jadwalCheckTimer;
-  final Set<String> _triggeredJadwalHariIni = {};
 
   DateTime? _lastAiFetch;
   bool _aiLoading = false;
@@ -43,7 +40,6 @@ class _HomeScreenState extends State<HomeScreen> {
     _loadStats();
     _statsTimer =
         Timer.periodic(const Duration(seconds: 10), (_) => _loadStats());
-    _startJadwalChecker();
     AppLimitService.instance.syncJedaSettings();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.instance.requestPermissions();
@@ -53,7 +49,6 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _autoJedaTimer?.cancel();
-    _jadwalCheckTimer?.cancel();
     _statsTimer?.cancel();
     super.dispose();
   }
@@ -68,34 +63,6 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       _showPopupJeda();
     });
-  }
-
-  void _startJadwalChecker() {
-    _jadwalCheckTimer?.cancel();
-    _jadwalCheckTimer = Timer.periodic(const Duration(seconds: 30), (_) {
-      if (!mounted) return;
-      final now = TimeOfDay.now();
-      for (final jadwal in dummyJadwal) {
-        if (!jadwal.isActive) continue;
-        if (_triggeredJadwalHariIni.contains(jadwal.id)) continue;
-
-        final sameHour = jadwal.time.hour == now.hour;
-        final sameMinute = jadwal.time.minute == now.minute;
-
-        if (sameHour && sameMinute) {
-          _triggeredJadwalHariIni.add(jadwal.id);
-          _triggerJedaDariJadwal(jadwal.label);
-        }
-      }
-    });
-  }
-
-  Future<void> _triggerJedaDariJadwal(String labelJadwal) async {
-    if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Waktunya: $labelJadwal')),
-    );
-    await _showPopupJeda();
   }
 
   Future<void> _showPopupJeda({Duration? durasi}) async {
@@ -117,7 +84,12 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _loadStats() async {
     final svc = AppLimitService.instance;
     if (!await svc.hasUsagePermission()) {
-      if (mounted) setState(() => _jedaBerikutnya = 'Izin belum aktif');
+      if (mounted) {
+        setState(() {
+          _jedaBerikutnya = 'Izin belum aktif';
+          _activeMotivation = AIService.teksIzinBelumAktif;
+        });
+      }
       return;
     }
 
@@ -154,8 +126,18 @@ class _HomeScreenState extends State<HomeScreen> {
     }
 
     _aiLoading = true;
-    _lastAiFetch = now;
     try {
+      if (!await AppLimitService.instance.hasUsagePermission()) {
+        if (mounted) {
+          setState(() => _activeMotivation = AIService.teksIzinBelumAktif);
+        }
+        return;
+      }
+      if (!await AIService.hasInternet()) {
+        if (mounted) setState(() => _activeMotivation = AIService.teksOffline);
+        return;
+      }
+      _lastAiFetch = now;
       final msg = await AIService.generatePesan(
         screenTimeSeconds: _screenTimeSeconds,
         jedaHariIni: _jedaHariIni,
@@ -184,7 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final Widget? tujuan = switch (index) {
       1 => const MediaKustomScreen(),
       2 => const AlarmListScreen(),
-      3 => const JadwalListScreen(),
+      3 => const JedaNotifikasiScreen(),
       4 => const StatistikPenuhScreen(),
       _ => null,
     };
@@ -231,8 +213,8 @@ class _HomeScreenState extends State<HomeScreen> {
               label: 'Alarm',
             ),
             NavigationDestination(
-              icon: Icon(Icons.calendar_today_outlined),
-              label: 'Jadwal',
+              icon: Icon(Icons.notifications_paused_outlined),
+              label: 'Notifikasi',
             ),
             NavigationDestination(
               icon: Icon(Icons.bar_chart_rounded),
@@ -380,9 +362,14 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(
+      body: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
+          child: ConstrainedBox(
+            constraints:
+                BoxConstraints(minHeight: constraints.maxHeight - 32),
+            child: IntrinsicHeight(
+              child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _buildPesanJedaCard(),
@@ -395,7 +382,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Container(
+            Expanded(
+              child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 color: Colors.white,
@@ -409,6 +397,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -474,6 +463,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                 ],
+              ),
               ),
             ),
             const SizedBox(height: 24),
@@ -576,32 +566,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                onPressed: () => _showPopupJeda(),
-                icon: const Icon(Icons.play_circle_fill_rounded, size: 20),
-                label: const Text(
-                  'Coba Pop-up Sekarang',
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppColors.primaryBlue,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  elevation: 0,
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
           ],
+        ),
+            ),
+          ),
         ),
       ),
     );

@@ -2,9 +2,7 @@ import 'package:sqflite/sqflite.dart';
 import 'package:path/path.dart';
 import 'package:flutter/material.dart';
 import '../models/alarm_model.dart';
-import '../models/jadwal_model.dart';
 import 'dummy_alarms.dart';
-import 'dummy_jadwal.dart';
 
 class DatabaseHelper {
   static final DatabaseHelper instance = DatabaseHelper._init();
@@ -51,18 +49,6 @@ class DatabaseHelper {
         label TEXT,
         hour INTEGER,
         minute INTEGER,
-        tone TEXT,
-        isActive INTEGER
-      )
-    ''');
-
-    await db.execute('''
-      CREATE TABLE jadwals (
-        id TEXT PRIMARY KEY,
-        label TEXT,
-        hour INTEGER,
-        minute INTEGER,
-        kategoriId TEXT,
         isActive INTEGER
       )
     ''');
@@ -103,19 +89,7 @@ class DatabaseHelper {
         'label': alarm.label,
         'hour': alarm.time.hour,
         'minute': alarm.time.minute,
-        'tone': alarm.tone,
         'isActive': alarm.isActive ? 1 : 0,
-      });
-    }
-
-    for (var jadwal in dummyJadwal) {
-      await db.insert('jadwals', {
-        'id': jadwal.id,
-        'label': jadwal.label,
-        'hour': jadwal.time.hour,
-        'minute': jadwal.time.minute,
-        'kategoriId': jadwal.kategoriId,
-        'isActive': jadwal.isActive ? 1 : 0,
       });
     }
   }
@@ -127,7 +101,6 @@ class DatabaseHelper {
       'label': alarm.label,
       'hour': alarm.time.hour,
       'minute': alarm.time.minute,
-      'tone': alarm.tone,
       'isActive': alarm.isActive ? 1 : 0,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
   }
@@ -139,7 +112,6 @@ class DatabaseHelper {
       id: json['id'] as String,
       label: json['label'] as String,
       time: TimeOfDay(hour: json['hour'] as int, minute: json['minute'] as int),
-      tone: json['tone'] as String,
       isActive: (json['isActive'] as int) == 1,
     )).toList();
   }
@@ -150,7 +122,6 @@ class DatabaseHelper {
       'label': alarm.label,
       'hour': alarm.time.hour,
       'minute': alarm.time.minute,
-      'tone': alarm.tone,
       'isActive': alarm.isActive ? 1 : 0,
     }, where: 'id = ?', whereArgs: [alarm.id]);
   }
@@ -159,44 +130,13 @@ class DatabaseHelper {
     final db = await instance.database;
     await db.delete('alarms', where: 'id = ?', whereArgs: [id]);
   }
-
-  Future<void> insertJadwal(JadwalModel jadwal) async {
+  Future<List<String>> takeLegacyJadwalIds() async {
     final db = await instance.database;
-    await db.insert('jadwals', {
-      'id': jadwal.id,
-      'label': jadwal.label,
-      'hour': jadwal.time.hour,
-      'minute': jadwal.time.minute,
-      'kategoriId': jadwal.kategoriId,
-      'isActive': jadwal.isActive ? 1 : 0,
-    }, conflictAlgorithm: ConflictAlgorithm.replace);
-  }
-
-  Future<List<JadwalModel>> getJadwals() async {
-    final db = await instance.database;
-    final result = await db.query('jadwals');
-    return result.map((json) => JadwalModel(
-      id: json['id'] as String,
-      label: json['label'] as String,
-      time: TimeOfDay(hour: json['hour'] as int, minute: json['minute'] as int),
-      kategoriId: json['kategoriId'] as String,
-      isActive: (json['isActive'] as int) == 1,
-    )).toList();
-  }
-
-  Future<void> updateJadwal(JadwalModel jadwal) async {
-    final db = await instance.database;
-    await db.update('jadwals', {
-      'label': jadwal.label,
-      'hour': jadwal.time.hour,
-      'minute': jadwal.time.minute,
-      'kategoriId': jadwal.kategoriId,
-      'isActive': jadwal.isActive ? 1 : 0,
-    }, where: 'id = ?', whereArgs: [jadwal.id]);
-  }
-
-  Future<void> deleteJadwal(String id) async {
-    final db = await instance.database;
-    await db.delete('jadwals', where: 'id = ?', whereArgs: [id]);
+    final exists = await db.rawQuery(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='jadwals'");
+    if (exists.isEmpty) return [];
+    final rows = await db.query('jadwals', columns: ['id']);
+    await db.execute('DROP TABLE jadwals');
+    return rows.map((r) => r['id'] as String).toList();
   }
 }

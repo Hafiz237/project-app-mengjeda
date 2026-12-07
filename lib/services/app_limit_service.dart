@@ -132,16 +132,6 @@ class AppLimitService {
     }
   }
 
-  Future<void> scheduleJadwalNative(
-          String id, String label, int hour, int minute, int notifId) =>
-      _ch.invokeMethod('scheduleJadwal', {
-        'id': id,
-        'label': label,
-        'hour': hour,
-        'minute': minute,
-        'notifId': notifId,
-      });
-
   Future<void> cancelJadwalNative(String id) =>
       _ch.invokeMethod('cancelJadwal', id);
 

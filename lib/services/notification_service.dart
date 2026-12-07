@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/data/latest.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
@@ -12,7 +13,6 @@ class NotificationService {
 
   final FlutterLocalNotificationsPlugin _plugin =
       FlutterLocalNotificationsPlugin();
-  void Function(String label)? onJadwalOpened;
 
   static const NotificationDetails _details = NotificationDetails(
     android: AndroidNotificationDetails(
@@ -21,20 +21,6 @@ class NotificationService {
       channelDescription: 'Alarm dan pengingat jeda MengJeda',
       importance: Importance.max,
       priority: Priority.high,
-    ),
-  );
-
-  static const NotificationDetails _jadwalDetails = NotificationDetails(
-    android: AndroidNotificationDetails(
-      'mengjeda_jadwal',
-      'Jadwal Jeda',
-      channelDescription: 'Pengingat jadwal jeda MengJeda',
-      importance: Importance.max,
-      priority: Priority.high,
-      category: AndroidNotificationCategory.alarm,
-      fullScreenIntent: true,
-      playSound: true,
-      enableVibration: true,
     ),
   );
 
@@ -47,24 +33,7 @@ class NotificationService {
     );
     await _plugin.initialize(
       settings: settings,
-      onDidReceiveNotificationResponse: (r) {
-        final p = r.payload;
-        if (p != null && p.startsWith('jadwal:')) {
-          onJadwalOpened?.call(p.substring(7));
-        }
-      },
     );
-  }
-
-  Future<String?> launchedFromJadwal() async {
-    final d = await _plugin.getNotificationAppLaunchDetails();
-    final p = d?.notificationResponse?.payload;
-    if (d?.didNotificationLaunchApp == true &&
-        p != null &&
-        p.startsWith('jadwal:')) {
-      return p.substring(7);
-    }
-    return null;
   }
 
   Future<void> requestPermissions() async {
@@ -83,8 +52,12 @@ class NotificationService {
     return hash;
   }
 
-  tz.TZDateTime _nextInstanceOf(TimeOfDay time) {
-    final now = tz.TZDateTime.now(tz.local);
+  tz.TZDateTime _nextInstanceOf(TimeOfDay time, {DateTime? after}) {
+    var now = tz.TZDateTime.now(tz.local);
+    if (after != null) {
+      final a = tz.TZDateTime.from(after, tz.local);
+      if (a.isAfter(now)) now = a;
+    }
     var scheduled = tz.TZDateTime(
         tz.local, now.year, now.month, now.day, time.hour, time.minute);
     if (!scheduled.isAfter(now)) {
@@ -112,7 +85,7 @@ class NotificationService {
           matchDateTimeComponents: repeat,
           payload: payload,
         );
-    debugPrint('NOTIF: jadwal $at (now ${tz.TZDateTime.now(tz.local)})');
+    debugPrint('NOTIF: jadwalkan $at (now ${tz.TZDateTime.now(tz.local)})');
     try {
       await go(AndroidScheduleMode.exactAllowWhileIdle);
       debugPrint('NOTIF: exact OK');
@@ -134,53 +107,76 @@ class NotificationService {
   Future<void> scheduleAlarm(AlarmModel alarm) async {
     await cancelAlarm(alarm.id);
     if (!alarm.isActive) return;
+    final pause = await pausedUntil();
+    if (pause != null && pause == _forever) return;
     await _zoned(
       id: _notifId(alarm.id),
       title: 'Waktunya jeda',
       body: alarm.label,
-      at: _nextInstanceOf(alarm.time),
+      at: _nextInstanceOf(alarm.time, after: pause),
       repeat: DateTimeComponents.time,
     );
   }
 
   Future<void> cancelAlarm(String id) => _plugin.cancel(id: _notifId(id));
 
-  // ---------------- Jadwal ----------------
-  int _jadwalId(String id) => _notifId('jadwal_$id');
-
-  Future<void> scheduleJadwal(
-      String id, String label, TimeOfDay time, bool isActive) async {
-    await _plugin.cancel(id: _jadwalId(id));
-    await AppLimitService.instance.cancelJadwalNative(id);
-    if (!isActive) return;
-    // Alarm native: memunculkan overlay penuh saat layar menyala & tidak terkunci
-    await AppLimitService.instance.scheduleJadwalNative(
-        id, label, time.hour, time.minute, _jadwalId(id));
-    // Notifikasi: dipakai saat layar mati / terkunci (full-screen intent)
-    await _zoned(
-      id: _jadwalId(id),
-      title: 'Waktunya: $label',
-      body: 'Ketuk untuk mulai jeda',
-      at: _nextInstanceOf(time),
-      details: _jadwalDetails,
-      payload: 'jadwal:$label',
-      repeat: DateTimeComponents.time,
-    );
-  }
-
-  Future<void> cancelJadwal(String id) async {
-    await _plugin.cancel(id: _jadwalId(id));
-    await AppLimitService.instance.cancelJadwalNative(id);
-  }
-
-  Future<void> syncJadwal() async {
-    final list = await DatabaseHelper.instance.getJadwals();
-    for (final j in list) {
+  Future<void> syncAlarms() async {
+    final list = await DatabaseHelper.instance.getAlarms();
+    for (final a in list) {
       try {
-        await scheduleJadwal(j.id, j.label, j.time, j.isActive);
+        await scheduleAlarm(a);
       } catch (e) {
-        debugPrint('NOTIF: sync jadwal ${j.id} gagal: $e');
+        debugPrint('NOTIF: sync alarm ${a.id} gagal: $e');
       }
+    }
+  }
+
+  // ---------------- Jeda notifikasi manual ----------------
+  static const _pauseKey = 'notif_paused_until_ms';
+  static final DateTime _forever = DateTime.fromMillisecondsSinceEpoch(
+      8640000000000000,
+      isUtc: true);
+
+  Future<DateTime?> pausedUntil() async {
+    final p = await SharedPreferences.getInstance();
+    final ms = p.getInt(_pauseKey);
+    if (ms == null) return null;
+    final t = DateTime.fromMillisecondsSinceEpoch(ms);
+    if (ms >= _forever.millisecondsSinceEpoch) return _forever;
+    if (!t.isAfter(DateTime.now())) {
+      await p.remove(_pauseKey);
+      return null;
+    }
+    return t;
+  }
+
+  bool isForever(DateTime t) => t == _forever;
+
+  /// [lama] null = jeda tanpa batas sampai [lanjutkan] dipanggil.
+  Future<void> jedakan({Duration? lama}) async {
+    final p = await SharedPreferences.getInstance();
+    final until = lama == null ? _forever : DateTime.now().add(lama);
+    await p.setInt(_pauseKey, until.millisecondsSinceEpoch);
+    await syncAlarms();
+  }
+
+  Future<void> lanjutkan() async {
+    final p = await SharedPreferences.getInstance();
+    await p.remove(_pauseKey);
+    await syncAlarms();
+  }
+
+  Future<void> bersihkanJadwalLama() async {
+    try {
+      final ids = await DatabaseHelper.instance.takeLegacyJadwalIds();
+      for (final id in ids) {
+        await _plugin.cancel(id: _notifId('jadwal_$id'));
+        try {
+          await AppLimitService.instance.cancelJadwalNative(id);
+        } catch (_) {}
+      }
+    } catch (e) {
+      debugPrint('NOTIF: bersihkan jadwal lama gagal: $e');
     }
   }
 

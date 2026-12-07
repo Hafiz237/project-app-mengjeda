@@ -15,9 +15,6 @@ class _AlarmFormScreenState extends State<AlarmFormScreen> {
   final _formKey = GlobalKey<FormState>();
   late TextEditingController _labelController;
   TimeOfDay _selectedTime = TimeOfDay.now();
-  String _selectedTone = 'Default';
-
-  final List<String> _toneOptions = ['Default', 'Lembut', 'Klasik'];
 
   bool get _isEditMode => widget.existingAlarm != null;
 
@@ -27,7 +24,6 @@ class _AlarmFormScreenState extends State<AlarmFormScreen> {
     _labelController =
         TextEditingController(text: widget.existingAlarm?.label ?? '');
     _selectedTime = widget.existingAlarm?.time ?? TimeOfDay.now();
-    _selectedTone = widget.existingAlarm?.tone ?? 'Default';
   }
 
   @override
@@ -50,7 +46,6 @@ class _AlarmFormScreenState extends State<AlarmFormScreen> {
           DateTime.now().millisecondsSinceEpoch.toString(),
       label: _labelController.text.trim(),
       time: _selectedTime,
-      tone: _selectedTone,
       isActive: widget.existingAlarm?.isActive ?? true,
     );
 
@@ -179,52 +174,6 @@ class _AlarmFormScreenState extends State<AlarmFormScreen> {
     );
   }
 
-  IconData _toneIcon(String tone) {
-    switch (tone) {
-      case 'Lembut':
-        return Icons.spa_outlined;
-      case 'Klasik':
-        return Icons.notifications_active_outlined;
-      default:
-        return Icons.music_note_outlined;
-    }
-  }
-
-  Widget _buildToneSelector() {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      children: _toneOptions.map((tone) {
-        final selected = _selectedTone == tone;
-        return ChoiceChip(
-          selected: selected,
-          showCheckmark: false,
-          avatar: Icon(
-            _toneIcon(tone),
-            size: 18,
-            color: selected ? Colors.white : AppColors.tealMint,
-          ),
-          label: Text(tone),
-          labelStyle: TextStyle(
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : AppColors.primaryBlue,
-          ),
-          backgroundColor: Colors.white,
-          selectedColor: AppColors.primaryBlue,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-          side: BorderSide(
-            color: selected
-                ? AppColors.primaryBlue
-                : AppColors.tealMint.withValues(alpha: 0.3),
-          ),
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          onSelected: (_) => setState(() => _selectedTone = tone),
-        );
-      }).toList(),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -253,9 +202,7 @@ class _AlarmFormScreenState extends State<AlarmFormScreen> {
                 _sectionLabel('Label alarm'),
                 _buildLabelField(),
                 const SizedBox(height: 24),
-                _sectionLabel('Nada'),
-                _buildToneSelector(),
-                const SizedBox(height: 32),
+                const SizedBox(height: 8),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(

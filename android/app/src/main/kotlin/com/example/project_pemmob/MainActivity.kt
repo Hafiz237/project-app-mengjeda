@@ -122,12 +122,6 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
 
-                "scheduleJadwal" -> {
-                    val a = call.arguments as Map<*, *>
-                    JadwalAlarm.schedule(this, a["id"] as String, a["label"] as String,
-                        a["hour"] as Int, a["minute"] as Int, a["notifId"] as Int)
-                    result.success(null)
-                }
                 "cancelJadwal" -> {
                     JadwalAlarm.cancel(this, call.arguments as String)
                     result.success(null)

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
@@ -20,6 +21,21 @@ class AIService {
   static String? _lastMessage;
   static Future<String>? _inFlight;
   static final Random _rand = Random();
+
+  static const String teksOffline =
+      'Internetmu belum nyala nih, jadi pesan dari AI belum bisa muncul. Nyalain dulu yaa, sambil itu istirahatin matamu sebentar.';
+  static const String teksIzinBelumAktif =
+      'Izin akses penggunaan belum aktif, jadi MengJeda belum bisa baca statistikmu. Aktifkan dulu di pengaturan ya, biar pesannya bisa menyesuaikan.';
+
+  static Future<bool> hasInternet() async {
+    try {
+      final r = await InternetAddress.lookup('generativelanguage.googleapis.com')
+          .timeout(const Duration(seconds: 3));
+      return r.isNotEmpty && r.first.rawAddress.isNotEmpty;
+    } catch (_) {
+      return false;
+    }
+  }
 
   static Future<String> generatePesan({
     required int screenTimeSeconds,

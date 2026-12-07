@@ -79,39 +79,10 @@ class MonitorService : Service() {
         } else {
             startForeground(1, n)
         }
-        if (intent?.action == ACTION_JADWAL) {
-            val monitorOn = handleJadwal(intent)
-            if (!monitorOn) return START_NOT_STICKY
-        } else {
-            tempMode = false
-        }
+        tempMode = false
         handler.removeCallbacks(tick)
         handler.post(tick)
         return START_STICKY
-    }
-
-    /** Return true kalau pemantau memang sedang diaktifkan user. */
-    private fun handleJadwal(intent: Intent): Boolean {
-        val label = intent.getStringExtra(EXTRA_LABEL) ?: ""
-        val notifId = intent.getIntExtra(EXTRA_NOTIF_ID, 0)
-        val monitorOn = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean("monitor_on", false)
-
-        val pm = getSystemService(PowerManager::class.java)
-        val km = getSystemService(KeyguardManager::class.java)
-        val unlocked = pm.isInteractive && !km.isKeyguardLocked
-        val canOverlay = Settings.canDrawOverlays(this)
-        Log.d(TAG, "jadwal '$label': unlocked=$unlocked overlay=$canOverlay")
-
-        if (unlocked && canOverlay) {
-            tempMode = !monitorOn
-            showOverlay(label, "", null, "jadwal", "jadwal")
-            if (notifId != 0) handler.postDelayed({
-                getSystemService(NotificationManager::class.java).cancel(notifId)
-            }, 2500)
-        } else if (!monitorOn) {
-            stopSelf()
-        }
-        return monitorOn
     }
 
     override fun onDestroy() {
@@ -240,7 +211,7 @@ class MonitorService : Service() {
         val wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         val seconds = prefs.getInt(KEY_JEDA_SECONDS, 20)
         val pct = prefs.getInt(KEY_OVERLAY_PCT, 50).coerceIn(20, 100)
-        val full = pct >= 100 || src == "jadwal"
+        val full = pct >= 100
         val compact = pct <= 30
         val dp = resources.displayMetrics.density
         fun px(v: Int) = (v * dp).toInt()
@@ -468,7 +439,6 @@ class MonitorService : Service() {
         const val KEY_MEDIA_PATH = "media_path"
         const val MAX_RESETS = 3
         const val CHECK_INTERVAL_MS = 5_000L
-        const val ACTION_JADWAL = "com.example.project_pemmob.ACTION_JADWAL"
         const val EXTRA_NOTIF_ID = "notif_id"
         const val COOLDOWN_MS = 5 * 60_000L
 
