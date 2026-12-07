@@ -7,6 +7,8 @@ import 'batas_aplikasi_screen.dart';
 import 'pengaturan_jeda_screen.dart';
 import 'login_screen.dart';
 import 'edit_profile_screen.dart';
+import 'pengaturan_perizinan_screen.dart';
+import 'pengecualian_app_screen.dart';
 
 class ProfileMenuScreen extends StatefulWidget {
   const ProfileMenuScreen({super.key});
@@ -114,30 +116,46 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
   }
 
   Widget _buildMenuItem({
+    required IconData icon,
+    required Color color,
     required String title,
+    required String subtitle,
     required VoidCallback onTap,
   }) {
     return InkWell(
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
         child: Row(
           children: [
+            CircleAvatar(
+              radius: 20,
+              backgroundColor: color.withValues(alpha: 0.15),
+              child: Icon(icon, color: color, size: 20),
+            ),
+            const SizedBox(width: 14),
             Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w600,
-                  fontSize: 15,
-                  color: AppColors.primaryBlue,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: AppColors.primaryBlue,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 11.5, color: Colors.grey.shade600),
+                  ),
+                ],
               ),
             ),
-            Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 16,
-              color: Colors.grey.shade400,
-            ),
+            Icon(Icons.arrow_forward_ios_rounded,
+                size: 16, color: Colors.grey.shade400),
           ],
         ),
       ),
@@ -247,21 +265,39 @@ class _ProfileMenuScreenState extends State<ProfileMenuScreen> {
               child: Column(
                 children: [
                   _buildMenuItem(
-                    title: 'Batas Aplikasi',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const BatasAplikasiScreen()),
-                    ),
-                  ),
-                  Divider(height: 1, color: Colors.grey.shade200, indent: 20),
-                  _buildMenuItem(
+                    icon: Icons.tune_rounded,
+                    color: AppColors.goldenYellow,
                     title: 'Pengaturan Jeda',
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                          builder: (_) => const PengaturanJedaScreen()),
-                    ),
+                    subtitle: 'Interval, durasi, dan ukuran pop-up',
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const PengaturanJedaScreen())),
+                  ),
+                  Divider(height: 1, color: Colors.grey.shade200, indent: 74),
+                  _buildMenuItem(
+                    icon: Icons.verified_user_outlined,
+                    color: AppColors.skyBlue,
+                    title: 'Pengaturan Perizinan',
+                    subtitle: 'Akses data, tampil di atas aplikasi, pemantauan',
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const PengaturanPerizinanScreen())),
+                  ),
+                  Divider(height: 1, color: Colors.grey.shade200, indent: 74),
+                  _buildMenuItem(
+                    icon: Icons.shield_outlined,
+                    color: AppColors.tealMint,
+                    title: 'Aplikasi Pengecualian',
+                    subtitle: 'Jeda rutin ditunda saat aplikasi ini dibuka',
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const PengecualianAppScreen())),
+                  ),
+                  Divider(height: 1, color: Colors.grey.shade200, indent: 74),
+                  _buildMenuItem(
+                    icon: Icons.timer_rounded,
+                    color: AppColors.deepCyan,
+                    title: 'Batas Aplikasi',
+                    subtitle: 'Batas pemakaian harian per aplikasi',
+                    onTap: () => Navigator.push(context,
+                        MaterialPageRoute(builder: (_) => const BatasAplikasiScreen())),
                   ),
                 ],
               ),

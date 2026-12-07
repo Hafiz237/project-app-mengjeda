@@ -210,7 +210,7 @@ class _JedaPopupScreenState extends State<JedaPopupScreen>
                             ),
                             const SizedBox(width: 8),
                             Text(
-                              'Jeda belum selesai — tidak dapat dilewati',
+                              'Jeda belum selesai — dapat dilewati dengan menekan judul, lakukan untuk darurat!',
                               style: TextStyle(
                                 color: Colors.white.withValues(alpha: 0.7),
                                 fontSize: 12,
