@@ -8,8 +8,8 @@ import 'package:http/http.dart' as http;
 
 class AIService {
   static const List<String> _models = [
-    'gemini-3.8-flash',
-    'gemini-3.8-flash-lite',
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
   ];
 
   static const Duration _minInterval = Duration(seconds: 15);
@@ -81,27 +81,27 @@ class AIService {
         try {
           final res = await http
               .post(
-                Uri.parse(
-                  'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
-                ),
-                headers: {
-                  'Content-Type': 'application/json',
-                  'x-goog-api-key': apiKeys[i],
-                },
-                body: jsonEncode({
-                  "contents": [
-                    {
-                      "parts": [
-                        {"text": prompt}
-                      ]
-                    }
-                  ],
-                  "generationConfig": {
-                    "temperature": 1.0,
-                    "maxOutputTokens": 80,
-                  },
-                }),
-              )
+            Uri.parse(
+              'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent',
+            ),
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': apiKeys[i],
+            },
+            body: jsonEncode({
+              "contents": [
+                {
+                  "parts": [
+                    {"text": prompt}
+                  ]
+                }
+              ],
+              "generationConfig": {
+                "temperature": 0.9,
+                "maxOutputTokens": 120,
+              },
+            }),
+          )
               .timeout(_timeout);
 
           if (res.statusCode == 200) {
@@ -148,7 +148,7 @@ class AIService {
     try {
       final data = jsonDecode(body);
       final text = data['candidates'][0]['content']['parts'][0]['text'];
-      return text?.toString().trim();
+      return text?.toString().trim().replaceAll('"', '');
     } catch (_) {
       return null;
     }
@@ -163,43 +163,74 @@ class AIService {
       _cooldown[id] = DateTime.now().add(d);
 
   static String _buildPrompt(int sec, int jeda, int targetMin) {
+    final now = DateTime.now();
     final jam = sec ~/ 3600;
     final menit = (sec % 3600) ~/ 60;
     final jamTarget = targetMin ~/ 60;
-    return '''
-Kamu adalah "MengJeda", asisten tongkrongan Gen-Z yang asik, ceplas-ceplos, dan peduli kesehatan digital.
-Ini statistik temen lu sekarang:
-- Waktu main HP: $jam jam $menit menit (Batas wajar: $jamTarget jam)
-- Udah jeda: $jeda kali.
 
-Instruksi:
-1. Kalo waktu main HP masih 0 jam 0 menit, sapa gaya gaul (misal: "Wih ada yang baru on nih", "Tumben baru on :3").
-2. Kalo main udah lebih dari 2 jam, agak ngomel dikit (misal: "Buset dah lama bener", "Mata kamu gak sakit kah??").
-3. Kasih rekomendasi jeda secara natural (misal: "Tutup dulu HP-nya 10 menit dongg", "Chill dulu 5 menit ajaa").
-4. Bikin cuma 1 KALIMAT aja! (Maksimal 25 kata). Gak usah pake list atau poin.
-5. Pake bahasa tongkrongan (kamu, chill, dll).
+    final waktuHari = switch (now.hour) {
+      >= 5 && < 11 => 'pagi',
+      >= 11 && < 15 => 'siang',
+      >= 15 && < 19 => 'sore',
+      _ => 'malam/begadang',
+    };
+
+    final statusPenggunaan = sec < 900
+        ? 'baru mulai pakai HP (di bawah 15 menit)'
+        : sec >= targetMin * 60
+        ? 'SUDAH MELEWATI batas harian $jamTarget jam'
+        : sec >= 2 * 3600
+        ? 'sudah lebih dari 2 jam (mendekati batas harian)'
+        : jeda > 0
+        ? 'masih aman dan sudah sempat jeda $jeda kali'
+        : 'masih di bawah 2 jam tapi belum jeda sama sekali';
+
+    return '''
+Kamu adalah "MengJeda", teman tongkrongan Gen-Z yang asik, ceplas-ceplos, dan peduli kesehatan mata.
+Data pengguna saat ini:
+- Waktu sekarang: $waktuHari (pukul ${now.hour}:${now.minute.toString().padLeft(2, '0')})
+- Durasi main HP hari ini: $jam jam $menit menit (Batas wajar: $jamTarget jam)
+- Jumlah jeda hari ini: $jeda kali
+- Status: $statusPenggunaan
+
+Tugas:
+1. Berikan 1 kalimat komentar (maksimal 22 kata) yang sesuai dengan status dan waktu sekarang.
+2. Jika baru mulai (<15 menit), sapa santai. Jika sudah lewat batas atau begadang, tegur dengan gaya teman dekat dan suruh istirahat 5-10 menit. Jika rajin jeda, beri apresiasi singkat.
+3. Gunakan kata ganti "kamu", gaya santai/chill, tanpa tanda kutip, tanpa poin, dan tanpa emoji berlebihan.
 ''';
   }
 
   static String _localMessage(int sec, int jeda, int targetMin) {
     final List<String> pool;
-    if (sec == 0) {
+    if (sec < 900) {
       pool = [
-        "Wih ada yang baru on nih, semangat yaa hari ini!",
-        "Tumben baru on :3 santai aja, jangan kebablasan ya.",
-        "Hari baru nih, yuk main HP-nya yang sehat-sehat aja.",
+        "Wih baru mulai on nih, semangat yaa hari ini jangan lupa jeda!",
+        "Tumben masih santai screen time-nya, pertahanin ya biar mata tetap seger.",
+        "Hari baru nih, yuk pakai HP seperlunya aja biar tetap produktif.",
       ];
-    } else if (sec > 2 * 3600) {
+    } else if (sec >= targetMin * 60) {
       pool = [
-        "Buset dah lama bener, mata kamu gak sakit kah?? Tutup dulu 10 menit dongg.",
-        "Udah lebih dari 2 jam nih, chill dulu sebentar yaa, minum air dulu gih.",
-        "Layarnya udah kelamaan dipelototin, taruh HP-nya dulu 10 menit yuk.",
+        "Waduh udah lewat batas harian nih, taruh dulu HP-nya 10 menit dongg.",
+        "Batas harianmu udah tembus lho, istirahatin mata dulu yuk minum air.",
+        "Layar udah kelamaan dipelototin hari ini, chill dulu tanpa HP 10 menit ya.",
+      ];
+    } else if (sec >= 2 * 3600) {
+      pool = [
+        "Buset dah lebih dari 2 jam nih, mata kamu gak capek kah? Jeda 5 menit yuk.",
+        "Dikit lagi nyentuh batas harian lho, tutup dulu HP-nya 10 menit dongg.",
+        "Udah lumayan lama mantengin layar nih, chill dulu sebentar biar fokus balik.",
+      ];
+    } else if (jeda > 0) {
+      pool = [
+        "Mantap udah jeda $jeda kali hari ini, lanjutin pola sehatnya yaa!",
+        "Keren nih screen time masih aman dan udah sempat istirahat juga.",
+        "Gas terus, penggunaanmu masih terkontrol dan rajin jeda hari ini.",
       ];
     } else {
       pool = [
-        "Udah lumayan lama nih, chill dulu 5 menit ajaa.",
-        "Istirahatin mata dulu bentar yuk, taruh HP-nya sebentar.",
-        "Gak apa-apa main HP, tapi jeda dikit dongg biar seger lagi.",
+        "Udah lumayan jalan nih waktunya, cobain jeda 5 menit dulu yuk biar seger.",
+        "Istirahatin mata sebentar yuk, kamu belum ambil jeda sama sekali hari ini.",
+        "Gak apa-apa lanjut, tapi jangan lupa jeda bentar dongg biar gak pegal.",
       ];
     }
     return pool[_rand.nextInt(pool.length)];

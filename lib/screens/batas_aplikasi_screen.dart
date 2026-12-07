@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/app_limit_model.dart';
 import '../services/app_limit_service.dart';
 import '../theme/app_colors.dart';
+import 'pengaturan_perizinan_screen.dart';
 
 class BatasAplikasiScreen extends StatefulWidget {
   const BatasAplikasiScreen({super.key});
@@ -15,7 +16,7 @@ class _BatasAplikasiScreenState extends State<BatasAplikasiScreen>
   final _svc = AppLimitService.instance;
   List<AppLimitModel> _limits = [];
   Map<String, int> _usage = {};
-  bool _usageOk = false, _overlayOk = false, _monitorOn = false;
+  bool _usageOk = true;
 
   static const _presets = [15, 30, 60, 900, 1800, 3600, 5400, 7200, 10800, 14400];
 
@@ -43,16 +44,12 @@ class _BatasAplikasiScreenState extends State<BatasAplikasiScreen>
       _svc.getLimits(),
       _svc.todayUsage(),
       _svc.hasUsagePermission(),
-      _svc.hasOverlayPermission(),
-      _svc.isMonitorOn(),
     ]);
     if (!mounted) return;
     setState(() {
       _limits = r[0] as List<AppLimitModel>;
       _usage = r[1] as Map<String, int>;
       _usageOk = r[2] as bool;
-      _overlayOk = r[3] as bool;
-      _monitorOn = r[4] as bool;
     });
   }
 
@@ -109,110 +106,143 @@ class _BatasAplikasiScreenState extends State<BatasAplikasiScreen>
     await _save();
   }
 
-  Future<void> _toggleMonitor(bool on) async {
-    if (on && !_usageOk) {
-      await _svc.openUsageSettings();
-      return;
-    }
-    on ? await _svc.startMonitor() : await _svc.stopMonitor();
+  Future<void> _bukaPerizinan() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const PengaturanPerizinanScreen()),
+    );
     _refresh();
   }
 
-  Widget _izin(String judul, String ket, bool ok, VoidCallback buka) => Card(
-        child: ListTile(
-          leading: Icon(ok ? Icons.check_circle : Icons.error_outline,
-              color: ok ? AppColors.tealMint : Colors.orange),
-          title: Text(judul),
-          subtitle: Text(ket),
-          trailing:
-              ok ? null : TextButton(onPressed: buka, child: const Text('Aktifkan')),
+  Widget _buildPermissionNotice() {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.goldenYellow.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.goldenYellow.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.error_outline, color: AppColors.goldenYellow),
+          const SizedBox(width: 12),
+          const Expanded(
+            child: Text(
+              'Akses data penggunaan belum aktif, jadi pemakaian aplikasi belum bisa dihitung.',
+              style: TextStyle(fontSize: 12),
+            ),
+          ),
+          TextButton(onPressed: _bukaPerizinan, child: const Text('Buka')),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLimitTile(AppLimitModel l) {
+    final used = _usage[l.pkg] ?? 0;
+    return Dismissible(
+      key: ValueKey(l.pkg),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        margin: const EdgeInsets.only(bottom: 10),
+        decoration: BoxDecoration(
+          color: Colors.red.shade300,
+          borderRadius: BorderRadius.circular(16),
         ),
-      );
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 20),
+        child: const Icon(Icons.delete, color: Colors.white),
+      ),
+      onDismissed: (_) {
+        setState(() => _limits.removeWhere((e) => e.pkg == l.pkg));
+        _save();
+      },
+      child: Card(
+        color: Colors.white,
+        elevation: 0,
+        margin: const EdgeInsets.only(bottom: 10),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: Colors.grey.shade200),
+        ),
+        child: ListTile(
+          title: Text(
+            l.label,
+            style: const TextStyle(
+                fontWeight: FontWeight.w700, color: AppColors.primaryBlue),
+          ),
+          subtitle: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const SizedBox(height: 2),
+              Text('${_fmt(used)} dari ${_fmt(l.seconds)} hari ini'),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: LinearProgressIndicator(
+                  value: (used / l.seconds).clamp(0.0, 1.0),
+                  minHeight: 7,
+                  backgroundColor: Colors.grey.shade100,
+                  color: used >= l.seconds ? Colors.red : AppColors.skyBlue,
+                ),
+              ),
+            ],
+          ),
+          onTap: () async {
+            final m = await _pickMinutes(l.label, current: l.seconds);
+            if (m == null) return;
+            setState(() {
+              final i = _limits.indexWhere((e) => e.pkg == l.pkg);
+              _limits[i] =
+                  AppLimitModel(pkg: l.pkg, label: l.label, seconds: m);
+            });
+            _save();
+          },
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bgColor,
       appBar: AppBar(
-        title: const Text('Batas Aplikasi'),
-        backgroundColor: AppColors.primaryBlue,
-        foregroundColor: Colors.white,
+        title: const Text(
+          'Batas Aplikasi',
+          style: TextStyle(
+              fontWeight: FontWeight.w800, color: AppColors.primaryBlue),
+        ),
+        centerTitle: true,
+        backgroundColor: AppColors.bgColor,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: AppColors.primaryBlue),
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _tambah,
         backgroundColor: AppColors.skyBlue,
-        icon: const Icon(Icons.add),
-        label: const Text('Tambah aplikasi'),
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: const Text('Tambah aplikasi',
+            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
       ),
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 96),
           children: [
-            _izin('Akses data penggunaan',
-                'Wajib, untuk menghitung lama pakai tiap aplikasi', _usageOk,
-                _svc.openUsageSettings),
-            _izin('Tampil di atas aplikasi lain',
-                'Agar popup jeda muncul langsung di atas aplikasi', _overlayOk,
-                _svc.openOverlaySettings),
-            SwitchListTile(
-              value: _monitorOn,
-              onChanged: _toggleMonitor,
-              title: const Text('Aktifkan pemantauan'),
-              subtitle: const Text('Berjalan di latar belakang'),
-            ),
-            const Divider(),
+            if (!_usageOk) _buildPermissionNotice(),
             if (_limits.isEmpty)
               const Padding(
                 padding: EdgeInsets.all(32),
                 child: Center(
-                    child: Text(
-                        'Belum ada batas. Aplikasi yang tidak ditambahkan tidak dibatasi.')),
-              ),
-            for (final l in _limits)
-              Dismissible(
-                key: ValueKey(l.pkg),
-                direction: DismissDirection.endToStart,
-                background: Container(
-                    color: Colors.red.shade300,
-                    alignment: Alignment.centerRight,
-                    padding: const EdgeInsets.only(right: 20),
-                    child: const Icon(Icons.delete, color: Colors.white)),
-                onDismissed: (_) {
-                  setState(() => _limits.removeWhere((e) => e.pkg == l.pkg));
-                  _save();
-                },
-                child: Card(
-                  child: ListTile(
-                    title: Text(l.label),
-                    subtitle: Builder(builder: (_) {
-                      final used = _usage[l.pkg] ?? 0;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${_fmt(used)} dari ${_fmt(l.seconds)} hari ini'),
-                          const SizedBox(height: 6),
-                          LinearProgressIndicator(
-                              value: (used / l.seconds).clamp(0.0, 1.0),
-                              color: used >= l.seconds
-                                  ? Colors.red
-                                  : AppColors.skyBlue),
-                        ],
-                      );
-                    }),
-                    onTap: () async {
-                      final m = await _pickMinutes(l.label, current: l.seconds);
-                      if (m == null) return;
-                      setState(() {
-                        final i = _limits.indexWhere((e) => e.pkg == l.pkg);
-                        _limits[i] = AppLimitModel(
-                            pkg: l.pkg, label: l.label, seconds: m);
-                      });
-                      _save();
-                    },
+                  child: Text(
+                    'Belum ada batas. Aplikasi yang tidak ditambahkan tidak dibatasi.',
+                    textAlign: TextAlign.center,
                   ),
                 ),
               ),
+            for (final l in _limits) _buildLimitTile(l),
           ],
         ),
       ),

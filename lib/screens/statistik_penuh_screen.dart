@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../models/statistik_model.dart';
 import '../services/app_limit_service.dart';
 import '../theme/app_colors.dart';
+import '../widgets/app_bottom_nav.dart';
 
 class StatistikPenuhScreen extends StatefulWidget {
   const StatistikPenuhScreen({super.key});
@@ -525,6 +526,7 @@ class _StatistikPenuhScreenState extends State<StatistikPenuhScreen>
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: AppColors.bgColor,
+      bottomNavigationBar: const AppBottomNav(currentIndex: 3),
       appBar: AppBar(
         title: const Text(
           'Statistik Penuh',

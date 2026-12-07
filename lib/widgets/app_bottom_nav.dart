@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../theme/app_colors.dart';
 import '../screens/media_kustom_screen.dart';
 import '../screens/alarm_list_screen.dart';
-import '../screens/jeda_notifikasi_screen.dart';
 import '../screens/statistik_penuh_screen.dart';
 
 class AppBottomNav extends StatelessWidget {
@@ -13,8 +12,7 @@ class AppBottomNav extends StatelessWidget {
   Widget? _screenFor(int index) => switch (index) {
         1 => const MediaKustomScreen(),
         2 => const AlarmListScreen(),
-        3 => const JedaNotifikasiScreen(),
-        4 => const StatistikPenuhScreen(),
+        3 => const StatistikPenuhScreen(),
         _ => null,
       };
 
@@ -79,12 +77,6 @@ class AppBottomNav extends StatelessWidget {
               icon: Icon(Icons.alarm),
               selectedIcon: Icon(Icons.alarm_on, color: AppColors.tealMint),
               label: 'Alarm',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.notifications_paused_outlined),
-              selectedIcon: Icon(Icons.notifications_paused,
-                  color: AppColors.tealMint),
-              label: 'Notifikasi',
             ),
             NavigationDestination(
               icon: Icon(Icons.bar_chart_rounded),
