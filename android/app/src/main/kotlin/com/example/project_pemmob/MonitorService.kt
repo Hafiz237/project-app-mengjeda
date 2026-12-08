@@ -299,9 +299,7 @@ class MonitorService : Service() {
                 override fun onTick(ms: Long) { count.text = fmt((ms + 999) / 1000) }
                 override fun onFinish() {
                     JedaLog.markDone(this@MonitorService, logTs)
-                    count.text = fmt(0)
-                    hint.text = "Jeda selesai. Terima kasih!"
-                    close.visibility = View.VISIBLE
+                    removeOverlay()
                 }
             }.start()
         }
