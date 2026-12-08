@@ -126,7 +126,7 @@ class MainActivity : FlutterActivity() {
                     JadwalAlarm.cancel(this, call.arguments as String)
                     result.success(null)
                 }
-                "isMonitorOn" -> result.success(prefs.getBoolean("monitor_on", false))
+                "isMonitorOn" -> result.success(MonitorService.running)
                 "consumePending" -> { result.success(pending); pending = null }
                 else -> result.notImplemented()
             }

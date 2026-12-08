@@ -58,6 +58,7 @@ class MonitorService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        running = true
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(
             NotificationChannel(CH_MONITOR, "Pemantau MengJeda", NotificationManager.IMPORTANCE_MIN)
@@ -74,10 +75,16 @@ class MonitorService : Service() {
             .setContentText("Memantau batas waktu aplikasi")
             .setOngoing(true)
             .build()
-        if (Build.VERSION.SDK_INT >= 34) {
-            startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        } else {
-            startForeground(1, n)
+        try {
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            } else {
+                startForeground(1, n)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "startForeground gagal: $e")
+            stopSelf()
+            return START_NOT_STICKY
         }
         tempMode = false
         handler.removeCallbacks(tick)
@@ -85,7 +92,30 @@ class MonitorService : Service() {
         return START_STICKY
     }
 
+    /** Aplikasi disapu dari recent apps: jadwalkan hidup ulang pemantau jika masih diaktifkan. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        val prefs = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean("monitor_on", false)) return
+        try {
+            val i = Intent(this, BootReceiver::class.java).setAction(BootReceiver.ACTION_RESTART)
+            val pi = PendingIntent.getBroadcast(
+                this, 4242, i, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val am = getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val at = System.currentTimeMillis() + 1_000L
+            if (Build.VERSION.SDK_INT >= 31 && !am.canScheduleExactAlarms()) {
+                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            } else {
+                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "gagal menjadwalkan restart pemantau: $e")
+        }
+    }
+
     override fun onDestroy() {
+        running = false
         handler.removeCallbacks(tick)
         removeOverlay(false)
         super.onDestroy()
@@ -443,5 +473,8 @@ class MonitorService : Service() {
         const val COOLDOWN_MS = 5 * 60_000L
 
         @Volatile var activeSnapshot = 0L
+
+        /** True hanya selama service benar-benar hidup di proses ini (otomatis false jika proses dimatikan). */
+        @Volatile var running = false
     }
 }
