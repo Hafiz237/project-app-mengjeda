@@ -1,0 +1,57 @@
+
+name: Build and Release APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.4'
+          channel: stable
+          cache: true
+
+      - name: Create environment file
+        env:
+          KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: |
+          printf 'GEMINI_API_KEY_1=%s\n' "$KEY_1" > .env
+          printf 'GEMINI_API_KEY_2=%s\n' "$KEY_2" >> .env
+          printf 'GEMINI_API_KEY_3=%s\n' "$KEY_3" >> .env
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: MengJeda-Release-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
